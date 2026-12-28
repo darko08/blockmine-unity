@@ -1,0 +1,6 @@
+Blockmine
+
+Human movement: Microsoft Rocketbox, MIT licence
+Mine props: Poly Haven, CC0
+Font: Lato, SIL Open Font License
+Made with Unity 6 and Blender

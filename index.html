@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Blockmine</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23110d0a'/><path d='M8 22h16l-2-3v-6a6 6 0 0 0-12 0v6z' fill='%23f0a640'/><circle cx='16' cy='25' r='2' fill='%23f0a640'/></svg>">
+<style>
+  * { box-sizing: border-box; margin: 0; } html, body { height: 100%; overflow: hidden; background: #050403; color: #efe3cd; font-family: "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; }
+  #c { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; outline: none; background: #050403; }
+  #load { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px; text-align: center; background: #050403; transition: opacity .8s; } #load.off { opacity: 0; pointer-events: none; }
+  h1 { font-weight: 400; font-size: clamp(40px, 9vw, 72px); line-height: 1; } #bar { width: min(320px, 70vw); height: 4px; background: rgba(255, 240, 210, .14); } #bar i { display: block; height: 100%; width: 0; background: #f0a640; } #word { color: #a8977c; font-size: 17px; line-height: 1.45; max-width: 520px; }
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="-1"></canvas>
+<div id="load"><h1>Blockmine</h1><div id="bar"><i></i></div><div id="word">Opening the mine</div></div>
+<script>
+  const $ = s => document.querySelector(s), say = t => { $('#word').textContent = t; }; const ask = new URLSearchParams(location.search);
+  const PARTS = {"web.data": [9500000, 9500000, 9500000, 9500000, 9500000, 9500000, 9500000, 9500000, 9500000, 9500000, 2618978], "web.wasm": [9500000, 2636728]}, all = Object.values(PARTS).flat().reduce((a, b) => a + b, 0); let got = 0;
+  // the big files come packed and in parts: fetched one after the other, unpacked on the way
+  const whole = async (name, type) => { let i = 0, r = null; const src = new ReadableStream({ async pull(c) { for (;;) { if (!r) { if (i === PARTS[name].length) { c.close(); return; } const q = await fetch(name + '.' + i++ + '.bin'); if (!q.ok) throw new Error('a game file did not load (' + q.status + ')'); r = q.body.getReader(); } const { done, value } = await r.read(); if (done) { r = null; continue; } got += value.length; $('#bar i').style.width = got / all * 90 + '%'; c.enqueue(value); return; } } }); return URL.createObjectURL(new Blob([await new Response(src.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()], { type })); };
+  (async () => {
+    if (!navigator.gpu || !await navigator.gpu.requestAdapter()) { $('#bar').remove(); say('This browser cannot draw the new mine (it has no WebGPU). Use an up-to-date Chrome or Edge.'); return; }
+    let data, code; try { [data, code] = await Promise.all([whole('web.data', 'application/octet-stream'), whole('web.wasm', 'application/wasm')]); } catch (e) { say('The game did not load: ' + e.message + '. Try reloading the page.'); return; }
+    const s = document.createElement('script'); s.src = 'web.loader.js'; s.onerror = () => say('The game files did not load. Try reloading the page.');
+    s.onload = () => createUnityInstance($('#c'), { arguments: ask.has('test') ? ['-brtest', '/test', '-brpart', ask.get('test')] : [], cacheControl: () => 'no-store', dataUrl: data, frameworkUrl: 'web.framework.js', codeUrl: code, streamingAssetsUrl: 'StreamingAssets', companyName: 'Blockmine', productName: 'Blockmine', productVersion: '0.1.0', autoSyncPersistentDataPath: true, matchWebGLToCanvasSize: true, devicePixelRatio: Math.min(window.devicePixelRatio || 1, 1.5) }, p => { $('#bar i').style.width = 90 + p * 10 + '%'; }).then(u => { window.game = u; URL.revokeObjectURL(data); URL.revokeObjectURL(code); $('#load').classList.add('off'); $('#c').focus(); }).catch(e => say('The game could not start: ' + e));
+    document.body.appendChild(s);
+  })();
+  $('#c').addEventListener('contextmenu', e => e.preventDefault()); addEventListener('keydown', e => { if (['Space', 'ArrowUp', 'ArrowDown', 'Tab'].includes(e.code)) e.preventDefault(); });
+</script>
+</body>
+</html>
